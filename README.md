@@ -11,7 +11,9 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 ```
 
-Create a file named `.env` in the project root with your Claude API key. Git ignores this file.
+**No API key is needed.** Without one, the app runs in demo mode: it finds the policy section that best matches the question and returns it word for word, labelled as a demo. It makes no API calls and costs nothing.
+
+For answers written by Claude, create a file named `.env` in the project root with an API key. API usage is billed. Git ignores this file.
 
 ```
 ANTHROPIC_API_KEY=your-api-key-here
@@ -25,8 +27,10 @@ Start the server, then try it at http://127.0.0.1:8000/docs:
 uvicorn app.main:app --reload
 ```
 
-- `GET /health` returns the number of documents loaded in each language.
-- `POST /chat` with `{"message": "Bonjour!"}` returns Claude's reply. It doesn't use the knowledge base yet.
+- `GET /health` returns the mode (`demo` or `live`) and the number of documents loaded in each language.
+- `POST /chat` with `{"message": "Quelle est la franchise pour un dégât d'eau?"}` returns the reply, the detected language, and the policy sections that the search found.
+
+The search ranks sections by matching words (BM25), with a small synonym table. It can miss questions phrased very differently from the documents.
 
 Run the tests, which need no API key or network access:
 

@@ -54,26 +54,36 @@ def message(text="Bonjour!", stop_reason="end_turn"):
 
 
 def test_health_reports_loaded_documents(api):
+    fake_claude(lambda request: pytest.fail("should not call the API"))
     response = api.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "documents": {"en": 10, "fr": 10}}
+    assert response.json() == {
+        "status": "ok",
+        "mode": "live",
+        "documents": {"en": 10, "fr": 10},
+    }
 
 
-def test_chat_sends_message_and_returns_text_only(api):
+def test_chat_sends_question_with_passages(api):
     sent = []
 
     def handler(request):
         sent.append(json.loads(request.content))
-        return httpx2.Response(200, json=message("Bonjour, ça va?"))
+        return httpx2.Response(200, json=message("Votre franchise est de 2 500 $."))
 
     fake_claude(handler)
-    response = api.post("/chat", json={"message": "  Bonjour  "})
+    response = api.post("/chat", json={"message": "  Quelle est la franchise pour un dégât d'eau?  "})
 
     assert response.status_code == 200
-    assert response.json() == {"reply": "Bonjour, ça va?"}
+    body = response.json()
+    assert body["reply"] == "Votre franchise est de 2 500 $."  # no thinking blocks
+    assert (body["mode"], body["language"]) == ("live", "fr")
+    assert body["sources"][0]["document"] == "08-water-damage"
     assert len(sent) == 1
     assert sent[0]["model"] == DEFAULT_MODEL
-    assert sent[0]["messages"] == [{"role": "user", "content": "Bonjour"}]
+    prompt = sent[0]["messages"][0]["content"]
+    assert "franchise dégâts d'eau de 2 500 $" in prompt
+    assert "\nQuelle est la franchise pour un dégât d'eau?\n" in prompt
 
 
 @pytest.mark.parametrize("text", ["", "   ", "x" * 4001])
@@ -82,9 +92,31 @@ def test_chat_rejects_invalid_message(api, text):
     assert api.post("/chat", json={"message": text}).status_code == 422
 
 
-def test_chat_without_api_key(api):
+@pytest.mark.parametrize(
+    ("question", "language", "label", "fact"),
+    [
+        ("What is the water damage deductible?", "en", "[Demo mode", "$2,500"),
+        ("Quelle est la franchise pour un dégât d'eau?", "fr", "[Mode démo", "2 500 $"),
+    ],
+)
+def test_demo_mode_quotes_the_knowledge_base(api, question, language, label, fact):
     fake_claude(lambda request: pytest.fail("should not call the API"), api_key=None)
-    assert api.post("/chat", json={"message": "Hi"}).status_code == 503
+    assert api.get("/health").json()["mode"] == "demo"
+
+    response = api.post("/chat", json={"message": question})
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["mode"], body["language"]) == ("demo", language)
+    assert body["reply"].startswith(label)
+    assert fact in body["reply"]
+    assert body["sources"][0]["document"] == "08-water-damage"
+
+
+def test_demo_mode_says_when_nothing_matches(api):
+    fake_claude(lambda request: pytest.fail("should not call the API"), api_key=None)
+    body = api.post("/chat", json={"message": "Donne-moi une recette de crêpes"}).json()
+    assert body["sources"] == []
+    assert "aucune section" in body["reply"]
 
 
 @pytest.mark.parametrize(
