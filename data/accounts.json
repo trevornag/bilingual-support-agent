@@ -1,0 +1,60 @@
+[
+  {
+    "policy_number": "QL-4820193",
+    "insured": ["Amélie Tremblay-Roy"],
+    "postal_code": "H0H 0H0",
+    "type": "auto",
+    "plan": "plus",
+    "status": "active",
+    "coverage_ends_on": null,
+    "next_payment": {"date": "2027-01-15", "amount_cad": "128.40"},
+    "claims": [{"number": "CLM-2026-004517", "status": "under_review"}]
+  },
+  {
+    "policy_number": "QL-1057342",
+    "insured": ["Daniel O'Connor", "Grace O'Connor"],
+    "postal_code": "K0K 0K0",
+    "type": "home",
+    "plan": null,
+    "status": "active",
+    "coverage_ends_on": null,
+    "next_payment": {"date": "2027-02-01", "amount_cad": "96.25"},
+    "claims": []
+  },
+  {
+    "policy_number": "QL-7390426",
+    "insured": ["Jean-François Côté"],
+    "postal_code": "G0G 0G0",
+    "type": "auto",
+    "plan": "essential",
+    "status": "cancellation_notice_sent",
+    "coverage_ends_on": "2027-01-10",
+    "next_payment": {"date": "2027-01-10", "amount_cad": "214.80"},
+    "claims": []
+  },
+  {
+    "policy_number": "QL-2648015",
+    "insured": ["Priya Raman"],
+    "postal_code": "J0J 0J0",
+    "type": "auto",
+    "plan": "prestige",
+    "status": "active",
+    "coverage_ends_on": null,
+    "next_payment": null,
+    "claims": [
+      {"number": "CLM-2026-003288", "status": "paid"},
+      {"number": "CLM-2026-005104", "status": "waiting_for_documents"}
+    ]
+  },
+  {
+    "policy_number": "QL-9013587",
+    "insured": ["Zoé Lafleur"],
+    "postal_code": "H0H 0A0",
+    "type": "home",
+    "plan": null,
+    "status": "cancelled",
+    "coverage_ends_on": "2026-10-31",
+    "next_payment": null,
+    "claims": []
+  }
+]

@@ -32,6 +32,8 @@ uvicorn app.main:app --reload
 
 The search ranks sections by matching words (BM25), with a small synonym table. It can miss questions phrased very differently from the documents.
 
+Two mock tools are in `app/tools.py`: `lookup_account` checks a customer's identity and returns made-up policy data, and `open_ticket` saves a ticket to a local file. `/chat` doesn't use them yet.
+
 Run the tests, which need no API key or network access:
 
 ```powershell

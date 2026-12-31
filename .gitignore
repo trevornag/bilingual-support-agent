@@ -224,3 +224,6 @@ __marimo__/
 
 # Local planning notes
 PLAN.local.md
+
+# Tickets created by the mock open_ticket tool
+data/tickets.jsonl
