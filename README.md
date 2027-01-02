@@ -34,6 +34,12 @@ The search ranks sections by matching words (BM25), with a small synonym table. 
 
 Two mock tools are in `app/tools.py`: `lookup_account` checks a customer's identity and returns made-up policy data, and `open_ticket` saves a ticket to a local file. `/chat` doesn't use them yet.
 
+Three rules are enforced in ordinary code, not by the AI model:
+
+- **Lockout** (`app/verification.py`): 3 failed identity checks lock account lookups for 30 minutes and open a ticket for the fraud team.
+- **Ticket priority** (`app/tools.py`): set from the category and any deadline. The caller can't choose it.
+- **Masking** (`app/masking.py`): card, bank account, SIN, driver's licence and one-time code numbers are removed from ticket summaries before they are saved.
+
 Run the tests, which need no API key or network access:
 
 ```powershell

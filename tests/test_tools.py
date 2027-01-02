@@ -6,7 +6,6 @@ from app.tools import (
     CATEGORIES,
     ERRORS,
     MAX_SUMMARY_LENGTH,
-    PRIORITIES,
     ToolError,
     lookup_account,
     open_ticket,
@@ -103,8 +102,8 @@ def saved(store):
 
 
 def test_open_ticket_in_english_and_french(store):
-    english = open_ticket("billing", "normal", "en", "  Charged twice in May.\nWants a call. ", path=store)
-    french = open_ticket("cancellation", "high", "fr", "Souhaite résilier à l'été.", path=store)
+    english = open_ticket("billing", "en", "  Charged twice in May.\nWants a call. ", path=store)
+    french = open_ticket("cancellation", "fr", "Souhaite résilier à l'été.", path=store)
 
     assert saved(store) == [english, french]
     assert english["summary"] == "Charged twice in May.\nWants a call."
@@ -114,23 +113,20 @@ def test_open_ticket_in_english_and_french(store):
 
 
 @pytest.mark.parametrize("category", CATEGORIES)
-@pytest.mark.parametrize("priority", PRIORITIES)
-def test_open_ticket_accepts_every_category_and_priority(store, category, priority):
-    ticket = open_ticket(category, priority, "fr", "Résumé", path=store)
-    assert (ticket["category"], ticket["priority"]) == (category, priority)
+def test_open_ticket_accepts_every_category(store, category):
+    assert open_ticket(category, "fr", "Résumé", path=store)["category"] == category
 
 
 @pytest.mark.parametrize(
     ("arguments", "code", "english", "french"),
     [
-        (("pizza", "high", "en", "Hi"), "invalid_category", "category", "catégorie"),
-        ((None, "high", "en", "Hi"), "invalid_category", "category", "catégorie"),
-        (("billing", "HIGH!", "en", "Hi"), "invalid_priority", "priority", "priorité"),
-        (("billing", "high", "es", "Hola"), "invalid_language", "language", "langue"),
-        (("billing", "high", "fr", " \n "), "invalid_summary", "summary", "résumé"),
-        (("billing", "high", "fr", None), "invalid_summary", "summary", "résumé"),
+        (("pizza", "en", "Hi"), "invalid_category", "category", "catégorie"),
+        ((None, "en", "Hi"), "invalid_category", "category", "catégorie"),
+        (("billing", "es", "Hola"), "invalid_language", "language", "langue"),
+        (("billing", "fr", " \n "), "invalid_summary", "summary", "résumé"),
+        (("billing", "fr", None), "invalid_summary", "summary", "résumé"),
         (
-            ("billing", "high", "en", "x" * (MAX_SUMMARY_LENGTH + 1)),
+            ("billing", "en", "x" * (MAX_SUMMARY_LENGTH + 1)),
             "invalid_summary", "summary", "résumé",
         ),
     ],
@@ -148,7 +144,7 @@ def test_open_ticket_explains_invalid_input_and_saves_nothing(
 
 def test_open_ticket_reports_a_failed_save(tmp_path):
     with pytest.raises(ToolError) as error:
-        open_ticket("billing", "normal", "en", "Hi", path=tmp_path / "missing" / "t.jsonl")
+        open_ticket("billing", "en", "Hi", path=tmp_path / "missing" / "t.jsonl")
     assert error.value.code == "ticket_not_saved"
     assert "no ticket was opened" in error.value.message("en")
     assert "aucune demande n'a été ouverte" in error.value.message("fr")
