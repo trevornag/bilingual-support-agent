@@ -7,10 +7,11 @@ import json
 import re
 import secrets
 import unicodedata
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 from app.knowledge_base import LANGUAGES, Language
+from app.masking import mask_personal_info
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 ACCOUNTS_PATH = DATA_DIR / "accounts.json"
@@ -22,23 +23,32 @@ VISIBLE_FIELDS = (
     "policy_number", "type", "plan", "status", "coverage_ends_on", "next_payment", "claims",
 )
 
-CATEGORIES = (
-    "add_driver_or_vehicle",
-    "banking_change",
-    "billing",
-    "cancellation",
-    "claim_dispute",
-    "complaint",
-    "coverage_change",
-    "failed_verification",
-    "human_requested",
-    "legal_or_media",
-    "refund",
-    "safety_or_vulnerable",
-    "third_party_access",
-    "other",
-)
-PRIORITIES = ("urgent", "high", "normal")
+# From kb/*/10-escalation-and-complaints.md, and 06 for refunds. The documents give no
+# priority for the categories marked "not specified", so those are our choice.
+PRIORITY_BY_CATEGORY = {
+    "safety_or_vulnerable": "urgent",
+    "legal_or_media": "urgent",
+    "banking_change": "high",
+    "cancellation": "high",
+    "claim_dispute": "high",
+    "complaint": "high",
+    "failed_verification": "high",
+    "refund": "high",
+    "add_driver_or_vehicle": "normal",
+    "billing": "normal",
+    "coverage_change": "normal",
+    "human_requested": "normal",  # not specified
+    "third_party_access": "normal",  # not specified
+    "other": "normal",
+}
+CATEGORIES = tuple(PRIORITY_BY_CATEGORY)
+
+NEW_VEHICLE_PERIOD = timedelta(days=14)
+# The documents say "within 48 hours" and "within 2 days". We only have dates.
+DEADLINE_IS_CLOSE = timedelta(days=2)
+# TrevorShield works in Eastern Time. A fixed offset avoids needing a time zone
+# database on Windows; in summer, the date changes an hour late.
+EASTERN = timezone(timedelta(hours=-5))
 
 MAX_NAME_LENGTH = 100
 MAX_SUMMARY_LENGTH = 1000
@@ -71,13 +81,23 @@ ERRORS: dict[str, dict[Language, str]] = {
         "en": "We couldn't verify your identity with the information provided.",
         "fr": "Nous n'avons pas pu vérifier votre identité avec les renseignements fournis.",
     },
+    "session_locked": {
+        "en": (
+            "For security, account access is locked for 30 minutes. "
+            "For help, call customer service at 1-800-555-0110."
+        ),
+        "fr": (
+            "Par mesure de sécurité, l'accès au dossier est verrouillé pendant 30 minutes. "
+            "Pour obtenir de l'aide, appelez le service à la clientèle au 1-800-555-0110."
+        ),
+    },
     "invalid_category": {
         "en": f"The category must be one of: {', '.join(CATEGORIES)}.",
         "fr": f"La catégorie doit être l'une des suivantes : {', '.join(CATEGORIES)}.",
     },
-    "invalid_priority": {
-        "en": f"The priority must be one of: {', '.join(PRIORITIES)}.",
-        "fr": f"La priorité doit être l'une des suivantes : {', '.join(PRIORITIES)}.",
+    "invalid_date": {
+        "en": "The date must be in the format YYYY-MM-DD, for example 2027-01-15.",
+        "fr": "La date doit être au format AAAA-MM-JJ, par exemple 2027-01-15.",
     },
     "invalid_language": {
         "en": f"The language must be one of: {', '.join(LANGUAGES)}.",
@@ -124,23 +144,39 @@ def lookup_account(
 
 
 def open_ticket(
-    category: str, priority: str, language: str, summary: str, *, path: Path = TICKETS_PATH
+    category: str,
+    language: str,
+    summary: str,
+    *,
+    coverage_ends_on: str | None = None,
+    vehicle_purchased_on: str | None = None,
+    today: date | None = None,
+    path: Path = TICKETS_PATH,
 ) -> dict:
-    """Save a ticket for a human agent and return it with its ID."""
+    """Save a ticket for a human agent and return it with its ID.
+
+    The caller can't choose the priority. It gives the dates, as YYYY-MM-DD, and
+    `choose_priority` decides. Personal numbers in the summary are masked.
+    """
     if category not in CATEGORIES:
         raise ToolError("invalid_category")
-    if priority not in PRIORITIES:
-        raise ToolError("invalid_priority")
     if language not in LANGUAGES:
         raise ToolError("invalid_language")
+    summary = _clean_text(summary, MAX_SUMMARY_LENGTH, "invalid_summary")
 
+    now = datetime.now(UTC)
     ticket = {
         "ticket_id": f"TKT-{secrets.token_hex(4).upper()}",
-        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "created_at": now.isoformat(timespec="seconds"),
         "category": category,
-        "priority": priority,
+        "priority": choose_priority(
+            category,
+            today or now.astimezone(EASTERN).date(),
+            _clean_date(coverage_ends_on),
+            _clean_date(vehicle_purchased_on),
+        ),
         "language": language,
-        "summary": _clean_text(summary, MAX_SUMMARY_LENGTH, "invalid_summary"),
+        "summary": mask_personal_info(summary, language),
     }
     try:
         with path.open("a", encoding="utf-8") as file:
@@ -148,6 +184,37 @@ def open_ticket(
     except OSError as error:
         raise ToolError("ticket_not_saved") from error
     return ticket
+
+
+def choose_priority(
+    category: str,
+    today: date,
+    coverage_ends_on: date | None = None,
+    vehicle_purchased_on: date | None = None,
+) -> str:
+    """Apply the priority rules, including the two that depend on a deadline."""
+    if coverage_ends_on and _is_close(coverage_ends_on, today):
+        return "urgent"
+    if (
+        category == "add_driver_or_vehicle"
+        and vehicle_purchased_on
+        and _is_close(vehicle_purchased_on + NEW_VEHICLE_PERIOD, today)
+    ):
+        return "high"
+    return PRIORITY_BY_CATEGORY[category]
+
+
+def _is_close(deadline: date, today: date) -> bool:
+    return timedelta(0) <= deadline - today <= DEADLINE_IS_CLOSE
+
+
+def _clean_date(value: str | None) -> date | None:
+    if value is None:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except (TypeError, ValueError) as error:
+        raise ToolError("invalid_date") from error
 
 
 def _clean_text(value: str, max_length: int, error_code: str) -> str:

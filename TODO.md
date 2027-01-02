@@ -1,8 +1,15 @@
 # TODO
 
-Known gaps in the mock tools (`app/tools.py`). The rules come from the knowledge base documents named below.
+## Done
 
-- [ ] **Lock out after failed verification.** After 3 failed attempts, lock the session for 30 minutes and open a high-priority ticket for the fraud team. Nothing counts attempts today. See `kb/en/09-privacy-and-identity-verification.md`.
-- [ ] **Set the priority from the category.** `open_ticket` accepts any valid priority, so a cancellation can be saved as `normal` when the policy says `high`. See `kb/en/10-escalation-and-complaints.md`.
-- [ ] **Mask personal information in ticket summaries.** Card numbers, bank accounts, SINs, driver's licence numbers and one-time codes are saved as typed. See `kb/en/09-privacy-and-identity-verification.md`.
-- [ ] **Connect the tools to `/chat`.** It only searches the knowledge base today. Add the three rules above first, so the tools are never reachable without them.
+- [x] **Lock out after failed verification.** See `app/verification.py`.
+- [x] **Set the priority from the category.** See `choose_priority` in `app/tools.py`.
+- [x] **Mask personal information in ticket summaries.** See `app/masking.py`.
+
+## Next
+
+- [ ] **Connect the tools to `/chat`.** Use `VerificationSession` for account lookups, never `lookup_account` directly, or the lockout is skipped.
+- [ ] **Keep the lockout across sessions.** It is held in memory for one chat session, so starting a new chat or restarting the app clears it. Consider also counting failures per policy.
+- [ ] **Mask chat messages and logs too.** Only ticket summaries are masked today. See `kb/en/09-privacy-and-identity-verification.md`.
+- [ ] **Close the known masking gaps.** Numbers written as words, and account numbers of 5 or 6 digits with no nearby word such as "account", can be missed or mislabelled.
+- [ ] **Confirm two priorities.** The documents give none for `human_requested` and `third_party_access`. Both are `normal` for now.

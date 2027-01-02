@@ -13,7 +13,7 @@ A small, working customer-support agent that combines retrieval over a knowledge
 3. **Knowledge base and retrieval:** markdown documents in `kb/en/` and `kb/fr/` (10 parallel documents with identical facts). Chunk, index, and retrieve the most relevant passages in the customer's language; cite the source document in answers.
 4. **Mock tools:**
    - `lookup_account(policy_number, full_name, postal_code)` – returns synthetic policy data from a local fixture (status, plan, next payment, claim status). Enforces verification level 1.
-   - `open_ticket(category, priority, language, summary)` – writes a ticket to a local store and returns a ticket ID.
+   - `open_ticket(category, language, summary)` – writes a ticket to a local store and returns a ticket ID. The code sets the priority from the category and any deadline; the model can't choose it.
 5. **Agent loop:** the model decides when to retrieve, call a tool, answer, or hand off. Answers in the language of the customer's latest message.
 6. **Deterministic guardrails** (plain Python, not the model):
    - Block out-of-policy actions (cancel a policy, change banking info, share with a third party, change coverage, refunds) and route them to `open_ticket` with the correct priority (see `kb/*/09-privacy-and-identity-verification.md` and `10-escalation-and-complaints.md`).
